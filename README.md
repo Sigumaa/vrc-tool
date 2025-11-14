@@ -21,9 +21,8 @@ UV_CACHE_DIR=.uv-cache uv pip sync requirements-dev.txt
      --output table
    ```
 
-| オプション | 説明 |
-| --- | --- |
-| `--scope [all|online|offline]` | 取得対象を切り替え。デフォルトは `all`。 |
-| `--output [table|json]` | ターミナル表示か JSON ダンプかを選択。 |
-| `--page-size N` | 1 リクエストあたりの件数（1–100）。 |
+
+| `--scope [all|online|offline]` | 取得対象を切り替え。デフォルトは `all`。 |  
+| `--output [table|json]` | ターミナル表示か JSON ダンプかを選択。 |  
+| `--page-size N` | 1 リクエストあたりの件数（1–100）。 |  
 | `--max-pages N` | ページ数の上限。`0` で無制限。フレンド数が多い場合は公式レートに合わせて制限 |
