@@ -1,0 +1,41 @@
+[project]
+name = "vrc-friends-cli"
+version = "0.1.0"
+description = "VRChat公式APIでフレンド一覧を取得するCLI"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+  { name = "shiyui" }
+]
+dependencies = [
+  "httpx>=0.27,<0.28",
+  "python-dotenv>=1.0,<2.0",
+]
+
+[project.scripts]
+vrc-friends-cli = "vrc_friends_cli.cli:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = [".uv-cache", "reference_go_impl"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+strict_optional = true
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
