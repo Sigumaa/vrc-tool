@@ -112,6 +112,85 @@ class VRChatClient:
             )
         return friends
 
+    def fetch_mutual_friends(
+        self,
+        user_id: str,
+        *,
+        page_size: int = 100,
+        max_pages: int | None = None,
+    ) -> list[Friend]:
+        cleaned_user_id = user_id.strip()
+        if not cleaned_user_id:
+            raise VRChatError("user_id が空です")
+        if page_size <= 0:
+            raise VRChatError("page_size は正の整数である必要があります")
+        friends: list[Friend] = []
+        offset = 0
+        completed_pages = 0
+        while True:
+            response = self._request(
+                "GET",
+                f"/users/{cleaned_user_id}/mutuals/friends",
+                params={
+                    "n": str(page_size),
+                    "offset": str(offset),
+                },
+            )
+            payload = response.json()
+            if not isinstance(payload, list):
+                raise VRChatError("想定外のレスポンス形式です")
+            batch = [Friend.from_payload(item) for item in payload]
+            friends.extend(batch)
+            if len(batch) < page_size:
+                break
+            completed_pages += 1
+            if max_pages is not None and max_pages > 0 and completed_pages >= max_pages:
+                break
+            offset += page_size
+        return friends
+
+    def search_friends_by_display_name(
+        self,
+        display_name: str,
+        *,
+        page_size: int = 60,
+        max_pages: int | None = None,
+    ) -> list[Friend]:
+        term = display_name.strip()
+        if not term:
+            raise VRChatError("displayName が空です")
+        if page_size <= 0:
+            raise VRChatError("page_size は正の整数である必要があります")
+        matches: list[Friend] = []
+        offset = 0
+        completed_pages = 0
+        while True:
+            response = self._request(
+                "GET",
+                "/users",
+                params={
+                    "search": term,
+                    "n": str(page_size),
+                    "offset": str(offset),
+                },
+            )
+            payload = response.json()
+            if not isinstance(payload, list):
+                raise VRChatError("想定外のレスポンス形式です")
+            for item in payload:
+                if not item.get("isFriend"):
+                    continue
+                friend = Friend.from_payload(item)
+                if friend.display_name == term:
+                    matches.append(friend)
+            if len(payload) < page_size:
+                break
+            completed_pages += 1
+            if max_pages is not None and max_pages > 0 and completed_pages >= max_pages:
+                break
+            offset += page_size
+        return matches
+
     def _fetch_friends_paginated(
         self,
         *,
@@ -128,8 +207,8 @@ class VRChatClient:
                 "/auth/user/friends",
                 params={
                     "offline": str(offline).lower(),
-                    "n": page_size,
-                    "offset": offset,
+                    "n": str(page_size),
+                    "offset": str(offset),
                 },
             )
             payload = response.json()

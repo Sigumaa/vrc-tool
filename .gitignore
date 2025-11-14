@@ -5,6 +5,7 @@ __pycache__/
 .uv-cache/
 .venv/
 reference_go_impl/
+reference_vrcx/
 .env
 .env.*
 .vscode/

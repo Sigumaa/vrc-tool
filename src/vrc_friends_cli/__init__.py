@@ -1,5 +1,3 @@
-"""VRChat friends CLI."""
+"""vrc_friends_cli package metadata."""
 
-from .cli import main
-
-__all__ = ["main"]
+__all__: list[str] = []

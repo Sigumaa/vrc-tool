@@ -57,6 +57,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="ページ数の上限。0は無制限。大量取得する場合は公式のRate Limitに注意",
     )
+    parser.add_argument(
+        "--mutual-display-name",
+        help="共通フレンドを調べたい相手のdisplayName (完全一致)。重複する場合は全候補を表示",
+    )
+    parser.add_argument(
+        "--include-friends-list",
+        action="store_true",
+        help="共通フレンド検索と同時に通常のフレンド一覧も取得して表示する",
+    )
     return parser
 
 
@@ -104,6 +113,20 @@ def format_friends_text(friends: Sequence[Friend]) -> str:
     return "\n".join(lines)
 
 
+def format_mutual_report(target: Friend, mutual_friends: Sequence[Friend]) -> str:
+    header = f"{target.display_name} (ID: {target.id}) との共通フレンド数: {len(mutual_friends)}"
+    if not mutual_friends:
+        return "\n".join([header, "共通フレンドは見つかりませんでした。"])
+    sorted_mutuals = sorted(mutual_friends, key=lambda friend: friend.display_name.casefold())
+    lines = [header, ""]
+    for friend in sorted_mutuals:
+        label = f"- {friend.display_name}"
+        if friend.username:
+            label += f" (@{friend.username})"
+        lines.append(label)
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     load_dotenv()
     parser = build_parser()
@@ -115,26 +138,64 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     include_online = args.scope in {"all", "online"}
     include_offline = args.scope in {"all", "offline"}
+    should_fetch_full_list = args.include_friends_list or not args.mutual_display_name
 
     username, password = resolve_credentials(args.username, args.password)
+    mutual_reports: list[str] = []
+    missing_mutual_display_name: str | None = None
+    friends: list[Friend] = []
 
     try:
         with VRChatClient(user_agent=args.user_agent, code_provider=prompt_two_factor) as client:
             client.authenticate(username, password)
-            friends = client.fetch_all_friends(
-                include_online=include_online,
-                include_offline=include_offline,
-                page_size=args.page_size,
-                max_pages=max_pages,
-            )
+            if should_fetch_full_list:
+                friends = client.fetch_all_friends(
+                    include_online=include_online,
+                    include_offline=include_offline,
+                    page_size=args.page_size,
+                    max_pages=max_pages,
+                )
+            if args.mutual_display_name:
+                if should_fetch_full_list:
+                    targets = [
+                        friend
+                        for friend in friends
+                        if friend.display_name == args.mutual_display_name.strip()
+                    ]
+                else:
+                    targets = client.search_friends_by_display_name(
+                        args.mutual_display_name,
+                        page_size=args.page_size,
+                        max_pages=max_pages,
+                    )
+                if not targets:
+                    missing_mutual_display_name = args.mutual_display_name
+                else:
+                    for target in targets:
+                        mutuals = client.fetch_mutual_friends(
+                            target.id, page_size=args.page_size, max_pages=max_pages
+                        )
+                        mutual_reports.append(format_mutual_report(target, mutuals))
     except VRChatError as exc:
         raise SystemExit(f"エラー: {exc}") from exc
 
-    if args.output == "json":
-        payload = [asdict(friend) for friend in friends]
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
-        print(format_friends_text(friends))
+    if missing_mutual_display_name:
+        parser.error(
+            f"displayName '{missing_mutual_display_name}' のフレンドはフレンド一覧に存在しません"
+        )
+
+    if should_fetch_full_list:
+        if args.output == "json":
+            payload = [asdict(friend) for friend in friends]
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(format_friends_text(friends))
+    elif not mutual_reports:
+        print("フレンド一覧取得はスキップされました (--mutual-display-name指定のため)。")
+
+    if mutual_reports:
+        print()
+        print("\n\n".join(mutual_reports))
 
 
 if __name__ == "__main__":

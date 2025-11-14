@@ -130,3 +130,97 @@ def test_fetch_all_friends_invalid_page_size() -> None:
     with pytest.raises(VRChatError):
         client.fetch_all_friends(page_size=0)
     client.close()
+
+
+@respx.mock
+def test_fetch_mutual_friends(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(
+        f"{BASE_URL}/users/usr_target/mutuals/friends",
+        params={"n": "100", "offset": "0"},
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "usr_mutual_1",
+                    "displayName": "Mutual A",
+                    "username": "mutualA",
+                    "status": "online",
+                    "statusDescription": "exploring",
+                    "bioLinks": [],
+                }
+            ],
+        )
+    )
+    respx_mock.get(
+        f"{BASE_URL}/users/usr_target/mutuals/friends",
+        params={"n": "100", "offset": "100"},
+    ).mock(return_value=httpx.Response(200, json=[]))
+
+    client = VRChatClient(user_agent="Test/1.0")
+    mutuals = client.fetch_mutual_friends("usr_target")
+    assert len(mutuals) == 1
+    assert mutuals[0].display_name == "Mutual A"
+    client.close()
+
+
+def test_format_mutual_report_includes_count_and_names() -> None:
+    target = Friend(
+        id="target",
+        display_name="Buddy",
+        username="buddy",
+        status=None,
+        status_description=None,
+        bio_links=(),
+    )
+    mutuals = [
+        Friend(
+            id="mutual",
+            display_name="Mutual",
+            username="mutual",
+            status=None,
+            status_description=None,
+            bio_links=(),
+        )
+    ]
+    text = cli.format_mutual_report(target, mutuals)
+    assert "共通フレンド数: 1" in text
+    assert "Mutual" in text
+
+
+@respx.mock
+def test_search_friends_by_display_name_filters_non_friends(
+    respx_mock: respx.MockRouter,
+) -> None:
+    respx_mock.get(
+        f"{BASE_URL}/users",
+        params={"search": "Target", "n": "60", "offset": "0"},
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "friend1",
+                    "displayName": "Target",
+                    "username": "friend1",
+                    "isFriend": True,
+                },
+                {
+                    "id": "other",
+                    "displayName": "Target",
+                    "username": "other",
+                    "isFriend": False,
+                },
+            ],
+        )
+    )
+    respx_mock.get(
+        f"{BASE_URL}/users",
+        params={"search": "Target", "n": "60", "offset": "60"},
+    ).mock(return_value=httpx.Response(200, json=[]))
+
+    client = VRChatClient(user_agent="Test/1.0")
+    matches = client.search_friends_by_display_name("Target")
+    assert len(matches) == 1
+    assert matches[0].id == "friend1"
+    client.close()
